@@ -14,7 +14,7 @@ export class PostProcessing {
   private readonly renderer: THREE.WebGLRenderer;
   private width: number;
   private height: number;
-  private quality = 1;
+  private pixelRatio: number;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -25,6 +25,7 @@ export class PostProcessing {
     const size = renderer.getSize(new THREE.Vector2());
     this.width = Math.max(1, size.x);
     this.height = Math.max(1, size.y);
+    this.pixelRatio = renderer.getPixelRatio();
     this.composer = new EffectComposer(renderer);
     this.renderPass = new RenderPass(scene, camera);
     this.bloomPass = new UnrealBloomPass(
@@ -55,17 +56,23 @@ export class PostProcessing {
   }
 
   resize(width: number, height: number): void {
+    const previousWidth = this.width;
+    const previousHeight = this.height;
     this.width = Number.isFinite(width) ? Math.max(1, Math.floor(width)) : 1;
     this.height = Number.isFinite(height) ? Math.max(1, Math.floor(height)) : 1;
-    this.composer.setPixelRatio(this.renderer.getPixelRatio() * this.quality);
-    this.composer.setSize(this.width, this.height);
-  }
-
-  setQuality(scale: number): void {
-    this.quality = Number.isFinite(scale)
-      ? THREE.MathUtils.clamp(scale, 0.35, 1.5)
-      : 1;
-    this.resize(this.width, this.height);
+    // 渲染器是像素比的唯一来源。此前自适应先降 renderer.dpr，又把 dpr/maxDpr
+    // 乘进 composer，导致后处理实际按 dpr²/1.7 二次降采样。现在跟随 renderer，
+    // 着色器里的点数/云层也由 SceneManager 同步到同一档位。
+    const nextRatio = this.renderer.getPixelRatio();
+    const ratioChanged = nextRatio !== this.pixelRatio;
+    if (ratioChanged) {
+      this.pixelRatio = nextRatio;
+      // EffectComposer.setPixelRatio 会先用旧 CSS 尺寸重建一次 render target。
+      this.composer.setPixelRatio(nextRatio);
+    }
+    if (!ratioChanged || previousWidth !== this.width || previousHeight !== this.height) {
+      this.composer.setSize(this.width, this.height);
+    }
   }
 
   dispose(): void {

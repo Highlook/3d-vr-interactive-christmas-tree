@@ -8,6 +8,7 @@ import { SnowField } from "./SnowField";
 import { TreeTopper } from "./TreeTopper";
 import { Planet } from "./Planet";
 import { PostProcessing } from "./PostProcessing";
+import { AdaptiveQuality } from "./AdaptiveQuality";
 import {
   AnimationStateMachine,
   type AnimationState,
@@ -35,10 +36,8 @@ export class SceneManager {
   private frame = 0;
   private time = 0;
   private last = 0;
-  private fpsTime = 0;
-  private samples = 0;
-  private slow = 0;
   private dpr = Math.min(devicePixelRatio || 1, CONFIG.maxDpr);
+  private readonly adaptive: AdaptiveQuality;
   private disposed = false;
   private observer: ResizeObserver;
   private halos: THREE.Mesh[] = [];
@@ -50,6 +49,7 @@ export class SceneManager {
   private autoSpeed = 0;
   private boundVisibility = () => {
     this.last = 0;
+    this.adaptive.resetForResume();
     if (!document.hidden && !this.frame && !this.disposed)
       this.frame = requestAnimationFrame(this.animate);
   };
@@ -77,6 +77,7 @@ export class SceneManager {
     onState: (s: AnimationState) => void,
     private onStats: (s: SceneStats) => void,
   ) {
+    this.adaptive = new AdaptiveQuality(this.dpr);
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
       alpha: false,
@@ -183,17 +184,20 @@ export class SceneManager {
     this.camera.position.z =
       this.camera.aspect < 1 ? 21.5 / this.camera.aspect : 21.5;
     this.camera.updateProjectionMatrix();
+    this.syncRenderResolution(width, height);
+    this.numbers.position.set(this.viewWidth() * 0.29, 0.45, 0.65);
+  }
+  /** Resize GPU work without re-running layout/camera work or restarting timers. */
+  private syncRenderResolution(width: number, height: number) {
+    // setPixelRatio also updates the canvas backing-store size in three r170.
     this.renderer.setPixelRatio(this.dpr);
-    this.renderer.setSize(width, height);
     this.particles.resize(this.dpr);
     this.numbers.resize(this.dpr);
-    this.numbers.position.set(this.viewWidth() * 0.29, 0.45, 0.65);
     this.ribbon.resize(this.dpr);
     this.topper.resize(this.dpr);
     this.planet.resize(this.dpr);
     this.snow.resize(this.dpr);
     this.post.resize(width, height);
-
   }
   gesture(g: InputGesture) {
     this.machine.gesture(g);
@@ -201,9 +205,9 @@ export class SceneManager {
   private animate = (stamp: number) => {
     this.frame = 0;
     if (this.disposed || document.hidden) return;
-    const elapsed = this.last ? (stamp-this.last)/1000 : 1/60;
+    const rawElapsed = this.last ? (stamp - this.last) / 1000 : 0;
     const delta = this.last
-      ? Math.min((stamp - this.last) / 1000, 0.06)
+      ? Math.min(rawElapsed, 0.06)
       : 1 / 60;
     this.last = stamp;
     this.time += delta;
@@ -238,24 +242,19 @@ export class SceneManager {
       u.uStrength.value = m.userData.strength * (m.userData.tree ? mix : 1);
     }
     this.post.render(delta);
-    this.samples++;
-    this.fpsTime += elapsed;
-    if (this.fpsTime >= 2) {
-      const fps = Math.round(this.samples / this.fpsTime);
+    const measurement = this.adaptive.sample(rawElapsed);
+    if (measurement) {
+      this.dpr = measurement.pixelRatio;
       this.onStats({
-        fps,
+        fps: Math.round(measurement.fps),
         particles: this.particles.count + this.ribbon.count + this.numbers.count + 5200 + this.planet.count + this.snow.count + this.topper.count,
         quality: this.dpr < 1.2 ? "流畅" : "高画质",
       });
-      this.slow = fps < 43 ? this.slow + 1 : 0;
-      if (this.slow >= 3 && this.dpr > 0.9) {
-        this.dpr = Math.max(0.85, this.dpr - 0.25);
-        this.post.setQuality(this.dpr / CONFIG.maxDpr);
-        this.resize();
-        this.slow = 0;
+      if (measurement.changed) {
+        // Only the GPU resolution changes: DOM, camera framing, drag state and
+        // text animation timers keep running without a layout-style resize.
+        this.syncRenderResolution(this.host.clientWidth, this.host.clientHeight);
       }
-      this.fpsTime = 0;
-      this.samples = 0;
     }
     this.frame = requestAnimationFrame(this.animate);
   };
