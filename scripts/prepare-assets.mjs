@@ -71,3 +71,30 @@ for (const target of gzTargets) {
     console.warn(`gzip failed for ${target}: ${e.message}`);
   }
 }
+
+/**
+ * Publish the byte sizes of the exact compressed files used by the loader.
+ * Regenerated on every install so progress denominators follow the shipped assets;
+ * no timestamp, keeping the tracked manifest deterministic across installs.
+ */
+const manifestFiles = {};
+for (const target of gzTargets) {
+  const compressed = target + ".gz";
+  try {
+    const [gz, plain] = await Promise.all([stat(compressed), stat(target)]);
+    if (gz.size > 0) {
+      manifestFiles[compressed.replace(/^public\//, "")] = {
+        bytes: gz.size,
+        plainBytes: plain.size,
+      };
+    }
+  } catch {
+    // An optional unsupported variant may be absent; runtime validates required files.
+  }
+}
+const manifest = { version: 1, files: manifestFiles };
+await writeFile(
+  path.join(root, "public/assetManifest.json"),
+  JSON.stringify(manifest, null, 2) + "\n",
+);
+console.log("asset manifest:", Object.keys(manifestFiles).length, "compressed files");

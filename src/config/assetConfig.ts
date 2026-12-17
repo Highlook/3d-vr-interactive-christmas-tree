@@ -1,31 +1,24 @@
 /**
  * 大体积资源（wasm 运行时 + 手势模型）的分发策略。
  *
- * GitHub Pages 对国内移动网络很慢（实测直连约 27–60 KB/s），首次加载 16.6 MB
- * 要一两分钟。因此这里：
- *  1. 优先走国内 GitHub 镜像（速度通常是 Pages 的 10 倍以上）；
- *  2. 镜像全部不可用时回退到本站（GitHub Pages）；
- *  3. 传输 gzip 版本（wasm 9.1→2.8 MB，模型 7.5→5.5 MB）；
- *  4. 下载后写入 IndexedDB，之后打开直接读本地，不再联网。
+ * 首次加载只下载一份 gz 的压缩流（wasm 约 2.9 MB，模型约 5.8 MB）。本站与
+ * GitHub 镜像并发测速，按 256 KB 样本的实测吞吐选路，而不是先到先得或固定
+ * 偏向第三方；下载失败会自动尝试下一条线路。资源写入 IndexedDB 后离线复用。
+ * 进度条的期望字节数来自 scripts/prepare-assets.mjs 生成的 assetManifest.json。
  */
 export const assetConfig = {
   /** 参与缓存键，改了版本号会让所有客户端重新下载一次。 */
   cacheKey: "v2",
-  /** 国内镜像前缀，拼接 `mediapipe/wasm/...` 或 `models/...` 得到完整地址。 */
+  /** 可选镜像前缀，拼接 `mediapipe/wasm/...` 或 `models/...` 得到完整地址。 */
   mirrorPrefixes: [
     "https://gh-proxy.com/https://raw.githubusercontent.com/Highlook/3d-vr-interactive-christmas-tree/main/public/",
     "https://ghfast.top/https://raw.githubusercontent.com/Highlook/3d-vr-interactive-christmas-tree/main/public/",
     "https://cdn.jsdelivr.net/gh/Highlook/3d-vr-interactive-christmas-tree@main/public/",
   ],
-  /** 镜像探测（HEAD 并发赛跑）的超时。 */
+  /** 每条线路完成首段采样（含首字节）的最长等待时间。 */
   probeTimeoutMs: 3000,
   /** 选中的线路缓存多久（期间直接复用，不再探测）。 */
   sourceCacheTtlMs: 6 * 60 * 60 * 1000,
-  /** 单个文件下载卡住多久算失败并换下一路。 */
-  stallTimeoutMs: 25000,
-  /**
-   * 首次加载的参考字节数（gzip 后），仅用于进度条分母；
-   * 实际以响应头 Content-Length 为准，缺失时用这里的估算。
-   */
-  expectedBytes: { wasm: 2_930_000, model: 5_800_000 },
+  /** 下载连续多久收不到新字节算停滞；仍在缓慢前进的线路不会被中止。 */
+  stallTimeoutMs: 10000,
 } as const;

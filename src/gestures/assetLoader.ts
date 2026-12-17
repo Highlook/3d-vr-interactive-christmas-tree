@@ -1,5 +1,6 @@
 import { assetConfig } from "../config/assetConfig";
 import { gestureConfig } from "../config/gestureConfig";
+import assetManifest from "../../public/assetManifest.json";
 import { readAsset, writeAsset } from "./assetStore";
 import { resolveAssetSource, sourceOrder, type AssetSource } from "./assetSource";
 
@@ -29,6 +30,35 @@ export interface HandAssets {
 }
 
 const MB = 1024 * 1024;
+
+interface AssetSize {
+  /** Compressed transfer bytes reported by the generated manifest. */
+  bytes: number;
+  /** Uncompressed fallback size when a mirror does not carry the .gz file. */
+  plainBytes: number;
+}
+
+export interface ExpectedAssetBytes {
+  wasm: AssetSize;
+  model: AssetSize;
+}
+
+/** Sizes come from the files generated on disk, never hand-maintained estimates. */
+export function expectedAssetBytes(simd: boolean): ExpectedAssetBytes {
+  const files = assetManifest.files as Record<string, unknown>;
+  const read = (key: string): AssetSize => {
+    const entry = files[key] as Partial<AssetSize> | undefined;
+    if (!entry || !Number.isFinite(entry.bytes) || !Number.isFinite(entry.plainBytes) ||
+      (entry.bytes as number) <= 0 || (entry.plainBytes as number) <= 0)
+      throw new Error("手部资源清单缺失或无效，请运行 npm run assets");
+    return { bytes: entry.bytes as number, plainBytes: entry.plainBytes as number };
+  };
+  const stem = simd ? "vision_wasm_internal" : "vision_wasm_nosimd_internal";
+  return {
+    wasm: read(`mediapipe/wasm/${stem}.wasm.gz`),
+    model: read("models/hand_landmarker.task.gz"),
+  };
+}
 
 /** MediaPipe 用的 SIMD 能力探测（老浏览器没有 SIMD，要取 nosimd 版本）。 */
 export function simdSupported(): boolean {
@@ -220,13 +250,14 @@ async function loadFromSource(
   progress: ProgressState,
 ): Promise<HandAssets> {
   const stem = simd ? "vision_wasm_internal" : "vision_wasm_nosimd_internal";
+  const expected = expectedAssetBytes(simd);
   const wasmKey = cacheKeyFor("wasm", simd);
   const modelKey = cacheKeyFor("model", simd);
   progress.source = source.label;
 
   const cachedWasm = await readAsset(wasmKey);
   const cachedModel = await readAsset(modelKey);
-  progress.total = assetConfig.expectedBytes.wasm + assetConfig.expectedBytes.model;
+  progress.total = expected.wasm.bytes + expected.model.bytes;
 
   if (cachedWasm && cachedModel) {
     progress.cached = true;
@@ -248,8 +279,8 @@ async function loadFromSource(
   const wasmBytes = await loadOne(
     source.base,
     `mediapipe/wasm/${stem}.wasm`,
-    assetConfig.expectedBytes.wasm,
-    assetConfig.expectedBytes.wasm,
+    expected.wasm.bytes,
+    expected.wasm.plainBytes,
     (loaded) => {
       progress.loaded = loaded;
       onBytes();
@@ -258,14 +289,14 @@ async function loadFromSource(
   await writeAsset(wasmKey, wasmBytes);
 
   progress.stage = "model";
-  progress.loaded = assetConfig.expectedBytes.wasm;
+  progress.loaded = expected.wasm.bytes;
   const modelBytes = await loadOne(
     source.base,
     "models/hand_landmarker.task",
-    assetConfig.expectedBytes.model,
-    assetConfig.expectedBytes.model,
+    expected.model.bytes,
+    expected.model.plainBytes,
     (loaded) => {
-      progress.loaded = assetConfig.expectedBytes.wasm + loaded;
+      progress.loaded = expected.wasm.bytes + loaded;
       onBytes();
     },
   );
@@ -286,10 +317,11 @@ async function loadFromSource(
 /** 真正开始加载；多线路自动重试。 */
 async function load(): Promise<HandAssets> {
   const simd = simdSupported();
+  const expected = expectedAssetBytes(simd);
   const progress: ProgressState = {
     stage: "wasm",
     loaded: 0,
-    total: assetConfig.expectedBytes.wasm + assetConfig.expectedBytes.model,
+    total: expected.wasm.bytes + expected.model.bytes,
     mark: performance.now(),
     markBytes: 0,
     speed: 0,

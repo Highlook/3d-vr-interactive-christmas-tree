@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "files": {
+    "mediapipe/wasm/vision_wasm_internal.wasm.gz": {
+      "bytes": 2921704,
+      "plainBytes": 9574032
+    },
+    "mediapipe/wasm/vision_wasm_nosimd_internal.wasm.gz": {
+      "bytes": 2917411,
+      "plainBytes": 9448638
+    },
+    "models/hand_landmarker.task.gz": {
+      "bytes": 5796145,
+      "plainBytes": 7819105
+    }
+  }
+}

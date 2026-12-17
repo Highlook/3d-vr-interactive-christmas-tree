@@ -137,9 +137,17 @@ test("real WebGL, all keyboard shapes, Chinese sampling, interruption and reload
   expect(errors).toEqual([]);
 });
 test("automatically requests camera once, starts local inference and releases on pagehide", async ({ page }) => {
-  const external: string[] = [];
+  // Asset probes and downloads may use the configured mirrors, but only for
+  // read-only gesture runtimes. Camera frames and inference stay in the worker.
+  const assets = /\/(vision_wasm_(?:internal|nosimd_internal)\.wasm(?:\.gz)?|hand_landmarker\.task(?:\.gz)?)$/;
+  const mirrors = [
+    "https://gh-proxy.com/https://raw.githubusercontent.com/Highlook/3d-vr-interactive-christmas-tree/main/public/",
+    "https://ghfast.top/https://raw.githubusercontent.com/Highlook/3d-vr-interactive-christmas-tree/main/public/",
+    "https://cdn.jsdelivr.net/gh/Highlook/3d-vr-interactive-christmas-tree@main/public/",
+  ];
+  const external: { url: string; method: string }[] = [];
   page.on("request", r => {
-    if (!r.url().startsWith("http://127.0.0.1:5173") && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) external.push(r.url());
+    if (!r.url().startsWith("http://127.0.0.1:5173") && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) external.push({ url: r.url(), method: r.method() });
   });
   await page.addInitScript(() => {
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -167,7 +175,11 @@ test("automatically requests camera once, starts local inference and releases on
   await expect(page.locator(".status-heading")).toContainText("HAND TRACKING", {timeout:65000});
   expect(await page.evaluate(() => (window as unknown as {cameraCalls:number}).cameraCalls)).toBe(2);
   expect(page.workers().length).toBe(1);
-  expect(external).toEqual([]);
+  expect(external.length).toBeGreaterThan(0);
+  for (const request of external) {
+    expect(mirrors.some(prefix => request.url.startsWith(prefix)) && assets.test(request.url), request.url).toBe(true);
+    expect(request.method).toBe("GET");
+  }
 });
 test("denied camera preserves keyboard fallback; responsive viewport and question auto-return", async ({
   page,
