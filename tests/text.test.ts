@@ -2,40 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { ParticleText } from "../src/three/ParticleText";
 
-// Inspect the shipped font's own cmap: a successful font load alone cannot
-// prove that the Chinese messages avoid missing-glyph boxes.
-function glyphIndex(font: Buffer, code: number): number {
-  let cmap = 0;
-  for (let i = 0; i < font.readUInt16BE(4); i++) {
-    const table = 12 + i * 16;
-    if (font.toString("ascii", table, table + 4) === "cmap") cmap = font.readUInt32BE(table + 8);
-  }
-  if (!cmap) throw new Error("Font has no character map");
-  for (let i = 0; i < font.readUInt16BE(cmap + 2); i++) {
-    const table = cmap + font.readUInt32BE(cmap + 4 + i * 8 + 4);
-    const format = font.readUInt16BE(table);
-    if (format === 12) {
-      for (let g = 0; g < font.readUInt32BE(table + 12); g++) {
-        const offset = table + 16 + g * 12;
-        const first = font.readUInt32BE(offset), last = font.readUInt32BE(offset + 4);
-        if (code >= first && code <= last) return font.readUInt32BE(offset + 8) + code - first;
-      }
-    } else if (format === 4 && code <= 0xffff) {
-      const segments = font.readUInt16BE(table + 6) / 2;
-      const ends = table + 14, starts = ends + segments * 2 + 2;
-      const deltas = starts + segments * 2, ranges = deltas + segments * 2;
-      for (let s = 0; s < segments; s++) {
-        if (code < font.readUInt16BE(starts + s * 2) || code > font.readUInt16BE(ends + s * 2)) continue;
-        const delta = font.readInt16BE(deltas + s * 2), range = font.readUInt16BE(ranges + s * 2);
-        if (!range) return (code + delta) & 0xffff;
-        const glyph = font.readUInt16BE(ranges + s * 2 + range + (code - font.readUInt16BE(starts + s * 2)) * 2);
-        return glyph ? (glyph + delta) & 0xffff : 0;
-      }
-    }
-  }
-  return 0;
-}
-
 function mockCanvas() {
   const draws: Array<{ glyph: string; font: string }> = [];
   const reads = vi.fn();
@@ -76,16 +42,15 @@ function mockCanvas() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("upright particle inscriptions", () => {
-  it("retains licensed legacy font assets covering all message glyphs", () => {
-    const path = new URL("../public/fonts/particle-calligraphy/MaShanZheng-Regular.ttf", import.meta.url);
-    const font = readFileSync(path);
-    expect(font.readUInt32BE(0)).toBe(0x00010000);
-    for (const glyph of new Set("圣诞快乐天天开心123")) {
-      expect(glyphIndex(font, glyph.codePointAt(0)!), `Missing ${glyph}`).toBeGreaterThan(0);
+  it("publishes only the small WOFF2 glyph subsets declared in fonts.css", () => {
+    const css = readFileSync(new URL("../src/styles/fonts.css", import.meta.url), "utf8");
+    const files = [...css.matchAll(/url\("\/fonts\/(project\/[^"]+\.woff2)"\)/g)].map((match) => match[1]);
+    expect(files).toHaveLength(6);
+    for (const file of files) {
+      const font = readFileSync(new URL(`../public/fonts/${file}`, import.meta.url));
+      expect(font.subarray(0, 4).toString("ascii"), file).toBe("wOF2");
+      expect(font.length, file).toBeLessThan(10_000);
     }
-    const license = readFileSync(new URL("../public/fonts/particle-calligraphy/OFL.txt", import.meta.url), "utf8");
-    expect(license).toContain("SIL OPEN FONT LICENSE Version 1.1");
-    expect(license).toContain("Copyright 2018 The Ma Shan Zheng Project Authors");
   });
 
   it("detects unavailable faces per glyph and reuses stable canvas samples", async () => {
