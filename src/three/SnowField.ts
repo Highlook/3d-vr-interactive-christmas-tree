@@ -2,10 +2,11 @@ import * as THREE from "three";
 
 /** Sparse GPU snow. No allocations or position uploads during animation. */
 export class SnowField extends THREE.Points<THREE.BufferGeometry,THREE.ShaderMaterial> {
-  readonly count=260;
-  constructor() {
-    const g=new THREE.BufferGeometry(),p=new Float32Array(260*3),s=new Float32Array(260*3);
-    for(let i=0;i<260;i++) {
+  readonly count: number;
+  constructor(count = 260) {
+    const total = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    const g=new THREE.BufferGeometry(),p=new Float32Array(total*3),s=new Float32Array(total*3);
+    for(let i=0;i<total;i++) {
       p.set([(Math.random()-.5)*29,(Math.random()-.5)*22,-7+Math.random()*13],i*3);
       s.set([Math.random(),Math.random(),Math.random()],i*3);
     }
@@ -16,6 +17,7 @@ export class SnowField extends THREE.Points<THREE.BufferGeometry,THREE.ShaderMat
       fragmentShader:`varying float vAlpha,vShape;void main(){vec2 p=(gl_PointCoord-.5)*2.;float r=length(p);if(r>1.)discard;float a=exp(-r*r*5.);float angle=atan(p.y,p.x);float arms=pow(abs(cos(angle*3.)),10.)*exp(-r*r*2.);a=mix(a,a*.6+arms*.4,step(.7,vShape));gl_FragColor=vec4(.86,.93,1.,a*vAlpha*(1.-smoothstep(.7,1.,r)));}`,
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false
     }));
+    this.count=total;
     this.name="sparse-snow";this.frustumCulled=false;
   }
   update(time:number){this.material.uniforms.uTime.value=time;}

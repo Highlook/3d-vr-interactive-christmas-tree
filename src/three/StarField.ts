@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 /** A distant, spatial star shell; point size and brightness both fall with depth. */
 export class StarField extends THREE.Group {
+  readonly count: number;
   private readonly geometry = new THREE.BufferGeometry();
   private readonly material: THREE.ShaderMaterial;
   private readonly points: THREE.Points;
@@ -9,6 +10,7 @@ export class StarField extends THREE.Group {
   constructor(count = 3000) {
     super();
     const total = Math.max(0, Math.floor(count));
+    this.count = total;
     this.name = "independent-star-shell";
     const positions = new Float32Array(total * 3);
     const seeds = new Float32Array(total * 3);
@@ -101,6 +103,10 @@ export class StarField extends THREE.Group {
   update(time: number, _delta: number): void {
     this.material.uniforms.uTime.value = time;
     this.rotation.y = Math.sin(time * 0.015) * 0.012;
+  }
+
+  resize(dpr: number): void {
+    this.material.uniforms.uPixelRatio.value = dpr;
   }
 
   dispose(): void {

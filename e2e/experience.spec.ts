@@ -21,6 +21,18 @@ test("real WebGL, all keyboard shapes, Chinese sampling, interruption and reload
   });
   await page.goto("/");
   await expect(page.locator("canvas")).toHaveCount(1);
+  // Guard the full host-sized backing store as well as the on-screen layout.
+  // A DPR-only renderer resize can leave the canvas at its default 300×150.
+  await expect
+    .poll(() =>
+      page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => [
+        canvas.width,
+        canvas.height,
+        canvas.clientWidth,
+        canvas.clientHeight,
+      ]),
+    )
+    .toEqual([1440, 900, 1440, 900]);
   await expect(page.locator(".performance")).toContainText("51,020", {
     timeout: 15000,
   });

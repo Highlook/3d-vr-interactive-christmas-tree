@@ -14,7 +14,7 @@ import {
   type AnimationState,
   type InputGesture,
 } from "./AnimationStateMachine";
-import { chooseParticleCount, CONFIG } from "../config/particleConfig";
+import { chooseParticleBudget, CONFIG } from "../config/particleConfig";
 export interface SceneStats {
   fps: number;
   particles: number;
@@ -29,7 +29,7 @@ export class SceneManager {
   readonly machine: AnimationStateMachine;
   private stars: StarField;
   private planet: Planet;
-  private snow = new SnowField();
+  private snow: SnowField;
   private topper = new TreeTopper();
   private post: PostProcessing;
   private text = new ParticleText();
@@ -96,12 +96,14 @@ export class SceneManager {
     host.append(this.renderer.domElement);
     this.camera.position.set(0, 1, 21.5);
     this.camera.lookAt(0, 0.85, 0);
-    this.particles = new ParticleSystem(chooseParticleCount());
+    const budget = chooseParticleBudget();
+    this.particles = new ParticleSystem(budget.tree);
+    this.stars = new StarField(budget.stars);
+    this.snow = new SnowField(budget.snow);
     this.ParticleTreeGroup.scale.setScalar(1.17);
     this.ParticleTreeGroup.name = "ParticleTreeGroup";
     this.ParticleTreeGroup.add(this.particles, this.ribbon, this.topper);
     this.scene.add(this.ParticleTreeGroup, this.numbers);
-    this.stars = new StarField(5200);
     this.planet = new Planet();
     this.scene.add(this.stars, this.planet, this.snow);
     this.addHalo(0, 0.6, -0.6, 3.0, 4.4, new THREE.Color("#ffd18a"), 0.14, true);
@@ -189,14 +191,20 @@ export class SceneManager {
   }
   /** Resize GPU work without re-running layout/camera work or restarting timers. */
   private syncRenderResolution(width: number, height: number) {
-    // setPixelRatio also updates the canvas backing-store size in three r170.
+    // setPixelRatio only reuses the renderer's previous CSS size. Always supply
+    // the host dimensions too, including the first resize after construction.
     this.renderer.setPixelRatio(this.dpr);
-    this.particles.resize(this.dpr);
-    this.numbers.resize(this.dpr);
-    this.ribbon.resize(this.dpr);
-    this.topper.resize(this.dpr);
-    this.planet.resize(this.dpr);
-    this.snow.resize(this.dpr);
+    this.renderer.setSize(width, height);
+    // Canvas/composer keep full adaptive DPR; additive sprites cap fill-rate
+    // separately so reducing particle count never makes the remaining sparks tiny.
+    const pointDpr = Math.min(this.dpr, CONFIG.maxPointDpr);
+    this.particles.resize(pointDpr);
+    this.numbers.resize(pointDpr);
+    this.ribbon.resize(pointDpr);
+    this.topper.resize(pointDpr);
+    this.planet.resize(pointDpr);
+    this.snow.resize(pointDpr);
+    this.stars.resize(pointDpr);
     this.post.resize(width, height);
   }
   gesture(g: InputGesture) {
@@ -247,7 +255,7 @@ export class SceneManager {
       this.dpr = measurement.pixelRatio;
       this.onStats({
         fps: Math.round(measurement.fps),
-        particles: this.particles.count + this.ribbon.count + this.numbers.count + 5200 + this.planet.count + this.snow.count + this.topper.count,
+        particles: this.particles.count + this.ribbon.count + this.numbers.count + this.stars.count + this.planet.count + this.snow.count + this.topper.count,
         quality: this.dpr < 1.2 ? "流畅" : "高画质",
       });
       if (measurement.changed) {
