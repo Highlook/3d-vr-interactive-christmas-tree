@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SceneManager, type SceneStats } from "../three/SceneManager";
+import type { SceneManager, SceneStats } from "../three/SceneManager";
 import type {
   AnimationState,
   InputGesture,
@@ -29,10 +29,24 @@ const gestures: Record<string, string> = {
   PALM: "张开手掌",
   UNKNOWN: "等待手势",
 };
+type PendingAction =
+  | { kind: "gesture"; gesture: InputGesture }
+  | { kind: "state"; state: "TEXT_CHRISTMAS" | "TREE_RESET" };
 export default function Experience() {
   const diag = new URLSearchParams(window.location.search).has("diag");
   const host = useRef<HTMLDivElement>(null),
-    scene = useRef<SceneManager>();
+    scene = useRef<SceneManager>(),
+    pending = useRef<PendingAction[]>([]);
+  // Controls paint before the deferred renderer. Keep early input in order
+  // instead of silently dropping it while the scene module is being fetched.
+  const sendGesture = (gesture: InputGesture) => {
+    if (scene.current) scene.current.gesture(gesture);
+    else pending.current.push({ kind: "gesture", gesture });
+  };
+  const sendState = (state: "TEXT_CHRISTMAS" | "TREE_RESET") => {
+    if (scene.current) void scene.current.machine.set(state);
+    else pending.current.push({ kind: "state", state });
+  };
   const [state, setState] = useState<AnimationState>("INITIAL"),
     [camera, setCamera] = useState("未连接"),
     [gesture, setGesture] = useState("等待手势");
@@ -71,16 +85,7 @@ export default function Experience() {
     return () => window.removeEventListener(ASSET_PROGRESS_EVENT, onProgress);
   }, []);
   useEffect(() => {
-    try {
-      scene.current = new SceneManager(host.current!, setState, setStats);
-      // Development-only inspection for spatial and resource regression tests.
-      if (import.meta.env.DEV) Object.assign(window, { __christmasScene: scene.current });
-    } catch (e) {
-      setError(
-        "WebGL 启动失败，请启用浏览器硬件加速后刷新。" +
-          (e instanceof Error ? e.message : ""),
-      );
-    }
+    let alive = true;
     const key = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const map: Record<string, InputGesture> = {
@@ -95,15 +100,45 @@ export default function Experience() {
       };
       if (map[e.key]) {
         e.preventDefault();
-        scene.current?.gesture(map[e.key]);
+        sendGesture(map[e.key]);
         setGesture(gestures[map[e.key]] + " · 键盘");
       } else if (e.key.toLowerCase() === "t")
-        void scene.current?.machine.set("TEXT_CHRISTMAS");
+        sendState("TEXT_CHRISTMAS");
       else if (e.key.toLowerCase() === "r")
-        void scene.current?.machine.set("TREE_RESET");
+        sendState("TREE_RESET");
     };
     window.addEventListener("keydown", key);
+    // The inline splash and this lightweight shell can paint before the
+    // renderer arrives. Deferring the module also keeps three out of the
+    // entry chunk so its download no longer delays the first usable controls.
+    void import("../three/SceneManager").then(({ SceneManager }) => {
+      if (!alive) return;
+      try {
+        const instance = new SceneManager(host.current!, setState, setStats);
+        scene.current = instance;
+        for (const action of pending.current) {
+          if (action.kind === "gesture") instance.gesture(action.gesture);
+          else void instance.machine.set(action.state);
+        }
+        pending.current.length = 0;
+        // Development-only inspection for spatial and resource regression tests.
+        if (import.meta.env.DEV) Object.assign(window, { __christmasScene: scene.current });
+      } catch (e) {
+        setError(
+          "WebGL 启动失败，请启用浏览器硬件加速后刷新。" +
+            (e instanceof Error ? e.message : ""),
+        );
+      }
+    }).catch((e: unknown) => {
+      if (!alive) return;
+      setError(
+        "场景资源加载失败，请检查网络后刷新。" +
+          (e instanceof Error ? e.message : ""),
+      );
+    });
     return () => {
+      alive = false;
+      pending.current.length = 0;
       window.removeEventListener("keydown", key);
       scene.current?.dispose();
       scene.current = undefined;
@@ -115,7 +150,7 @@ export default function Experience() {
       (g) => {
         if (disposed || !active) return;
         setGesture(gestures[g] || g);
-        scene.current?.gesture(g);
+        sendGesture(g);
       },
       (status) => {
         if (disposed || !active) return;
@@ -207,7 +242,7 @@ export default function Experience() {
       </button>
       <section className="experience-controls">
         <div className="invitation">A little magic, in your hands.</div>
-        <button className="text-trigger" onClick={() => void scene.current?.machine.set("TEXT_CHRISTMAS")}>圣诞快乐 · T</button>
+        <button className="text-trigger" onClick={() => sendState("TEXT_CHRISTMAS")}>圣诞快乐 · T</button>
         <p className="privacy">
           {connected
             ? "手势已开启 · 画面仅在本机处理"
