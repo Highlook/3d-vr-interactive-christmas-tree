@@ -12,7 +12,7 @@ body,
 body {
   background: #010101;
   color: #e5cba0;
-  font-family: Arial, "Noto Sans SC Variable", sans-serif;
+  font-family: Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button {

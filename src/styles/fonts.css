@@ -1,0 +1,54 @@
+/* Project glyph subsets, derived from @fontsource-variable/noto-sans-sc 5.1.1 and @fontsource/great-vibes 5.1.1 (SIL OFL 1.1). Noto is pinned at wght 600 for the fixed particle messages and digits; UI copy uses the platform sans stack. When adding particle copy, add its glyphs to these slices. */
+@font-face {
+  font-family: "Noto Sans SC Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/project/particle-noto-110-wght-normal.woff2") format("woff2");
+  unicode-range: U+8BDE;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/project/particle-noto-113-wght-normal.woff2") format("woff2");
+  unicode-range: U+5723;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/project/particle-noto-117-wght-normal.woff2") format("woff2");
+  unicode-range: U+4E50, U+5FEB;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/project/particle-noto-118-wght-normal.woff2") format("woff2");
+  unicode-range: U+5929, U+5F00, U+5FC3;
+}
+
+@font-face {
+  font-family: "Noto Sans SC Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/project/particle-noto-119-wght-normal.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+/* Display subset for the fixed heading and invitation glyphs. */
+@font-face {
+  font-family: "Great Vibes";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/fonts/project/great-vibes-display.woff2") format("woff2");
+}
