@@ -35,6 +35,10 @@ export class PostProcessing {
     );
     this.outputPass = new OutputPass();
     this.composer.addPass(this.renderPass);
+    // UnrealBloomPass r170 内部已把传入尺寸各减半（setSize 内 round(width / 2)）。
+    // EffectComposer 传的是绘制缓冲的物理尺寸，因此这里已经是「物理分辨率的一半」。
+    // 不要再把 width / 2 传进来：那会让辉光首级 mip 变成物理尺寸的 1/4，
+    // 在 Retina 屏上损失本该保留的柔光层次。下面的 resize 同样是物理尺寸口径。
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);
     this.resize(this.width, this.height);
