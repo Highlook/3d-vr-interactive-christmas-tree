@@ -93,8 +93,9 @@ for (const target of gzTargets) {
   }
 }
 const manifest = { version: 1, files: manifestFiles };
+await mkdir("src/generated", { recursive: true });
 await writeFile(
-  path.join(root, "public/assetManifest.json"),
+  path.join(root, "src/generated/assetManifest.json"),
   JSON.stringify(manifest, null, 2) + "\n",
 );
 console.log("asset manifest:", Object.keys(manifestFiles).length, "compressed files");

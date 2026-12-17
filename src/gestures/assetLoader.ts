@@ -1,6 +1,6 @@
 import { assetConfig } from "../config/assetConfig";
 import { gestureConfig } from "../config/gestureConfig";
-import assetManifest from "../../public/assetManifest.json";
+import assetManifest from "../generated/assetManifest.json";
 import { readAsset, writeAsset } from "./assetStore";
 import { resolveAssetSource, sourceOrder, type AssetSource } from "./assetSource";
 
