@@ -50,6 +50,7 @@ test('tree-only pointer inertia, independent sky and 30 second resource observat
 });
 
 test('single touch pointer rotates the same model',async ({page})=>{
+  test.skip(!!process.env.E2E_PRODUCTION, 'development inspection hook');
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
   await page.waitForTimeout(1000);

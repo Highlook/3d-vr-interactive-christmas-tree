@@ -73,10 +73,12 @@ Windows 上也可以直接双击 `启动源码版.bat`（首次自动 `npm ci`�
 
 手势识别首次要下载 WASM 与手部模型（当前 SIMD 压缩包合计约 8.7 MB）。为了减少等待，并让不同网络都能选择合适的线路：
 
-1. **gzip 预压缩**：`scripts/prepare-assets.mjs` 生成 `.gz` 副本（WASM 9.57→2.92 MB，模型 7.82→5.80 MB），浏览器用 `DecompressionStream` 现场解压。脚本同时从实际文件生成 `public/assetManifest.json`，下载进度与百分比不再依赖手写估值。
+1. **gzip 预压缩**：`scripts/prepare-assets.mjs` 生成 `.gz` 副本（WASM 9.57→2.92 MB，模型 7.82→5.80 MB），浏览器用 `DecompressionStream` 现场解压。脚本同时从实际文件生成 `src/generated/assetManifest.json` 并随入口按模块打包，下载进度与百分比不再依赖手写估值。
 2. **实测吞吐选路**：本站与可选的 `gh-proxy.com` / `ghfast.top` / jsDelivr 镜像同为候选，用只读 GET + Range 请求最多采样 256 KiB，按实际字节速率选路，而不是只看首包先后或固定偏袒某一方。下载连续 10 秒没有新字节才判定停滞并尝试下一条线路。选中的线路记在 `localStorage`，6 小时内不再探测。
 3. **IndexedDB 缓存**：下载一次就写进本地库，之后识别直接读本地；缓存能否长期保留由浏览器存储策略决定。
 4. **进度可见**：手机顶部卡片、左下状态栏实时显示「已下载 / 总量 · 速度」，不再是干等；下载失败会明确提示可先用按钮面板。
+5. **二次访问复用静态缓存**：生产构建由 `scripts/build-service-worker.mjs` 生成版本化的 `sw.js`，页面 `load` 后注册并预热带指纹的 JS/CSS 分块与六个项目字体。`fetch` 只对本站同作用域下的 `assets/` 与 `fonts/project/` 做 cache-first；HTML、手势模型、WASM、图标与跨域请求不经过这个缓存，手势资源仍由上面的 IndexedDB 管理。缓存代次由产物字节与 worker 模板共同计算，新 worker 安装后立即接管，激活时只删除旧的 `xm-static-` 代次。更新不以字体预热成功为前提，缺失字体在下次需要时回源补齐；开发模式不注册 worker。可用 `npm run build && npm run preview` 在本机验证。
+6. **先见壳，再见 WebGL**：`index.html` 的星芒骨架与 CSS 内联，不占用额外请求；入口只同步加载 React 壳，`SceneManager` 与 three.js 由 `import()` 延后到页面可绘制后加载。骨架随 React 首次挂载退出，控制面板不必等待渲染器解析完成。
 
 下载与摄像头授权、WebGL 初始化并行，所以往往是「树先亮起来，模型随后就绪」。排查时可加 `?assets=local` 强制走本站资源。
 
@@ -88,11 +90,12 @@ Windows 上也可以直接双击 `启动源码版.bat`（首次自动 `npm ci`�
 │  ├─ three/        场景、粒子、文字、星空、后期与状态机
 │  ├─ gestures/     MediaPipe 手部关键点、Worker、手势分类、资源下载与缓存
 │  ├─ components/   页面与 HUD
-│  └─ config/       手势、粒子与资源分发参数
+│  ├─ config/       手势、粒子与资源分发参数
+│  └─ generated/    从实际资源生成的进度清单（随模块打包）
 ├─ public/          字体切片、WASM、手部模型、图标、微信增强层
-├─ tests/           单元测试（Vitest，111 条）
+├─ tests/           单元测试（Vitest，120 条）
 ├─ e2e/             Playwright 端到端用例（含并发与触摸）
-├─ scripts/         构建前资源准备
+├─ scripts/         资源准备、Worker 构建与静态缓存清单生成
 ├─ release/         免源码交付包（site/ 为构建产物）
 └─ .github/workflows/pages.yml   推 main 自动构建并发布 Pages
 ```
@@ -119,7 +122,7 @@ npm run test:e2e  # Playwright，默认使用本机 Edge
 
 ## 测试与已知限制
 
-- 单元测试 111 条，覆盖形态迁移、粒子目标、文字布局、手势分类、并发清理、设备预算、资源测速与进度清单一致性。
+- 单元测试 120 条，覆盖形态迁移、粒子目标、文字布局、手势分类、并发清理、设备预算、资源测速、进度清单一致性，以及 Service Worker 的只读范围、缓存优先、安装降级与旧代次清理。
 - Playwright 用虚拟视频流跑真实模型与 WASM 推理，并验证键盘形态、降级、并发、生命周期与手势资源测速；截图产物在本地 `artifacts/`（未入库）。
 - 真实光照下的手势准确率、端到端延迟以及中端手机 / Safari 的帧率与首屏指标需要真机验收；本机自动化通过不等于这些指标全部达标。低端机或暂不下载资源时可直接用键盘与手势按钮。
 
