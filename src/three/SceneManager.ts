@@ -40,6 +40,10 @@ export class SceneManager {
   private readonly adaptive: AdaptiveQuality;
   private disposed = false;
   private observer: ResizeObserver;
+  private resizeRaf = 0;
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private appliedWidth = 0;
+  private appliedHeight = 0;
   private halos: THREE.Mesh[] = [];
   readonly ParticleTreeGroup = new THREE.Group();
   private ribbon = new ParticleRibbon();
@@ -47,6 +51,38 @@ export class SceneManager {
   private velocity = 0;
   private idleSince = 0;
   private autoSpeed = 0;
+  /**
+   * Mobile browser chrome fires ResizeObserver many times while scrolling.
+   * Coalesce a burst into one trailing, post-paint resize after 120 ms quiet.
+   * Ignore callbacks that leave the host at the size already applied.
+   */
+  private readonly scheduleResize = () => {
+    if (this.disposed) return;
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    if (!width || !height || (width === this.appliedWidth && height === this.appliedHeight)) {
+      this.cancelPendingResize();
+      return;
+    }
+    this.cancelPendingResize();
+    this.resizeRaf = requestAnimationFrame(() => {
+      this.resizeRaf = 0;
+      this.resizeTimer = setTimeout(() => {
+        this.resizeTimer = null;
+        this.resize();
+      }, 120);
+    });
+  };
+  private cancelPendingResize() {
+    if (this.resizeRaf) {
+      cancelAnimationFrame(this.resizeRaf);
+      this.resizeRaf = 0;
+    }
+    if (this.resizeTimer !== null) {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
+  }
   private boundVisibility = () => {
     this.last = 0;
     this.adaptive.resetForResume();
@@ -124,7 +160,7 @@ export class SceneManager {
         },
       },
     );
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(this.scheduleResize);
     this.observer.observe(host);
     this.resize();
     document.addEventListener("visibilitychange", this.boundVisibility);
@@ -187,6 +223,8 @@ export class SceneManager {
       this.camera.aspect < 1 ? 21.5 / this.camera.aspect : 21.5;
     this.camera.updateProjectionMatrix();
     this.syncRenderResolution(width, height);
+    this.appliedWidth = width;
+    this.appliedHeight = height;
     this.numbers.position.set(this.viewWidth() * 0.29, 0.45, 0.65);
   }
   /** Resize GPU work without re-running layout/camera work or restarting timers. */
@@ -270,6 +308,7 @@ export class SceneManager {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.cancelPendingResize();
     this.observer.disconnect();
     document.removeEventListener("visibilitychange", this.boundVisibility);
     const canvas = this.renderer.domElement;
