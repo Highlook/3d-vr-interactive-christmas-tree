@@ -37,18 +37,15 @@ export class ParticleSystem extends THREE.Points<
   constructor(count: number) {
     const d = createTree(count);
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new THREE.BufferAttribute(d.positions.slice(), 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
-    );
-    geometry.setAttribute(
-      "aTarget",
-      new THREE.BufferAttribute(d.positions.slice(), 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
-    );
+    // Morph endpoints change only when transition() starts a new movement, not
+    // every animation frame. Mark them static; needsUpdate still uploads each
+    // whole-buffer rewrite. Per-frame motion stays in the vertex shader.
+    const position = new THREE.BufferAttribute(d.positions.slice(), 3);
+    const target = new THREE.BufferAttribute(d.positions.slice(), 3);
+    position.setUsage(THREE.StaticDrawUsage);
+    target.setUsage(THREE.StaticDrawUsage);
+    geometry.setAttribute("position", position);
+    geometry.setAttribute("aTarget", target);
     geometry.setAttribute("aColor", new THREE.BufferAttribute(d.colors, 3));
     geometry.setAttribute("aSize", new THREE.BufferAttribute(d.sizes, 1));
     geometry.setAttribute("aSeed", new THREE.BufferAttribute(d.seeds, 4));

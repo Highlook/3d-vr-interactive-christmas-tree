@@ -8,6 +8,12 @@ export class ParticleRibbon extends THREE.Group {
   private morphs: DecorationMorph[] = [];
   private readonly pointLayers: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
 
+  /**
+   * The no-argument SceneManager uses the full 12,000-point decoration budget:
+   * 3,000 leading lights, 6,000 ribbon points and 3,000 luminous dust motes.
+   * This count is independent of the tiered tree/star/snow budgets. Pass an
+   * explicit count when previewing or testing a lighter decoration layer.
+   */
   constructor(count = 12000) {
     super();
     this.count = Math.max(0, Math.floor(count));
