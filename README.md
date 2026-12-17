@@ -6,7 +6,7 @@
 
 在线体验 → **<https://highlook.github.io/3d-vr-interactive-christmas-tree/>**
 
-![圣诞粒子体验预览](public/share-cover.png)
+![圣诞粒子体验预览](public/share-cover.webp)
 
 ## 它能做什么
 

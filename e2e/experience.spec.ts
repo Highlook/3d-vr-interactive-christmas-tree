@@ -33,6 +33,17 @@ test("real WebGL, all keyboard shapes, Chinese sampling, interruption and reload
       ]),
     )
     .toEqual([1440, 900, 1440, 900]);
+  // The hidden preview still decodes the smallest supported real image, not a placeholder.
+  await expect
+    .poll(() =>
+      page.locator("img.xm-preview").evaluate((img: HTMLImageElement) => ({
+        source: img.currentSrc.split("/").pop(),
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        complete: img.complete,
+      })),
+    )
+    .toEqual({ source: "share-cover.avif", width: 1200, height: 630, complete: true });
   await expect(page.locator(".performance")).toContainText("51,020", {
     timeout: 15000,
   });
